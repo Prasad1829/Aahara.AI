@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
+import splashLogo from "../assets/splash-logo.png";
 
 const BRAND_GREEN = "#2E8B57";
 const LOGO_DURATION_MS = 1500;
@@ -86,7 +87,7 @@ export default function SplashScreen({ onDone }) {
             }}
           >
             <img
-              src="/splash-logo.png"
+              src={splashLogo}
               alt="Aahara logo"
               style={{
                 width: 160,
