@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import downVeg from "../assets/down_veg.png";
 import googleIcon from "../assets/google.svg";
 
-const API = import.meta.env.VITE_API_BASE_URL || "https://aahara-ai-4.onrender.com";
+import { API_BASE as API } from "../config/api";
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 export default function AuthPage() {
@@ -12,6 +12,8 @@ export default function AuthPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleError, setGoogleError] = useState("");
+  const [googleReady, setGoogleReady] = useState(false);
+  const googleBtnRef = useRef(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -21,36 +23,61 @@ export default function AuthPage() {
   }, [mode]);
 
   useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) {
+      setGoogleError("Google sign-in is not configured.");
+      return;
+    }
+
+    const initGoogle = () => {
+      if (!window.google?.accounts?.id) return false;
+
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: async (response) => {
+          setGoogleError("");
+          try {
+            const res = await fetch(`${API}/auth/google`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id_token: response.credential }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              setGoogleError(data.detail || "Google login failed.");
+              return;
+            }
+            localStorage.setItem("token", data.access_token);
+            localStorage.setItem("user", JSON.stringify(data.user));
+            navigate("/dashboard");
+          } catch {
+            setGoogleError("Google sign-in failed. Please try again.");
+          }
+        },
+      });
+
+      if (googleBtnRef.current) {
+        googleBtnRef.current.innerHTML = "";
+        window.google.accounts.id.renderButton(googleBtnRef.current, {
+          type: "standard",
+          theme: "outline",
+          size: "large",
+        });
+      }
+
+      setGoogleError("");
+      setGoogleReady(true);
+      return true;
+    };
+
+    if (initGoogle()) return;
+
     let tries = 0;
     const maxTries = 30;
     const interval = setInterval(() => {
       tries++;
-      if (window.google?.accounts?.id) {
+      if (initGoogle()) {
         clearInterval(interval);
-        window.google.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
-          use_fedcm_for_prompt: true,
-          callback: async (response) => {
-            setGoogleError("");
-            try {
-              const res = await fetch(`${API}/auth/google`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ id_token: response.credential }),
-              });
-              const data = await res.json();
-              if (!res.ok) {
-                setGoogleError(data.detail || "Google login failed.");
-                return;
-              }
-              localStorage.setItem("token", data.access_token);
-              localStorage.setItem("user", JSON.stringify(data.user));
-              navigate("/dashboard");
-            } catch {
-              setGoogleError("Google sign-in failed. Please try again.");
-            }
-          },
-        });
+        return;
       }
       if (tries >= maxTries) {
         clearInterval(interval);
@@ -58,16 +85,14 @@ export default function AuthPage() {
       }
     }, 300);
     return () => clearInterval(interval);
-  }, []);
+  }, [navigate]);
 
   const handleGoogleClick = () => {
-    if (window.google?.accounts?.id) {
-      window.google.accounts.id.prompt((notification) => {
-        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-          setGoogleError("Google sign-in was blocked. Please allow popups and try again.");
-        }
-      });
-    } else {
+    if (!GOOGLE_CLIENT_ID) {
+      setGoogleError("Google sign-in is not configured.");
+      return;
+    }
+    if (!googleReady) {
       setGoogleError("Google sign-in is still loading. Please try again in a moment.");
     }
   };
@@ -250,24 +275,51 @@ export default function AuthPage() {
 
             {/* Google Button — original */}
             <div style={{ display: "flex", justifyContent: "center", marginBottom: 8 }}>
-              <button
-                onClick={handleGoogleClick}
-                style={{
-                  width: 56,
-                  height: 56,
-                  borderRadius: 14,
-                  border: "1.5px solid #e5e7eb",
-                  background: "#fff",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
-                  transition: "box-shadow 0.2s",
-                }}
-              >
-                <img src={googleIcon} alt="Google" style={{ width: 28, height: 28 }} />
-              </button>
+              <div style={{ position: "relative", width: 56, height: 56 }}>
+                <button
+                  type="button"
+                  onClick={handleGoogleClick}
+                  aria-label="Continue with Google"
+                  style={{
+                    width: 56,
+                    height: 56,
+                    borderRadius: 14,
+                    border: "1.5px solid #e5e7eb",
+                    background: "#fff",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+                    transition: "box-shadow 0.2s",
+                  }}
+                >
+                  <img src={googleIcon} alt="Google" style={{ width: 28, height: 28 }} />
+                </button>
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    borderRadius: 14,
+                    overflow: "hidden",
+                    pointerEvents: googleReady ? "auto" : "none",
+                  }}
+                >
+                  <div
+                    ref={googleBtnRef}
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      opacity: 0.001,
+                      transform: "scale(1.5)",
+                      transformOrigin: "center center",
+                    }}
+                  />
+                </div>
+              </div>
             </div>
 
             {googleError && (
