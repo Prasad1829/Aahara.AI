@@ -1,289 +1,360 @@
-import { useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Plus, X, Loader2, ChefHat, ArrowRight } from "lucide-react";
-import RecipeGenerationLoader from "../components/RecipeGenerationLoader";
-import RecipeRecommendationSection from "../components/RecipeRecommendationSection";
+import { useState, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
+import { motion as Motion, AnimatePresence } from 'framer-motion';
+import { IngredientEntry, IngredientResults } from '../components/IngredientEntry';
+import useIngredientSearch from '../components/useIngredientSearch';
+import { Plus, X, Sparkles, Utensils, ArrowRight, Trash2, Check } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "https://aahara-ai-4.onrender.com";
+// Quick-add common kitchen staples
+const QUICK_ADD_SUGGESTIONS = [
+  'Onion',
+  'Tomato',
+  'Potato',
+  'Garlic',
+  'Ginger',
+  'Rice',
+  'Chicken',
+  'Paneer',
+];
+function formatIngredientName(raw) {
+  return raw
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(' ')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
+}
 
 export default function ManualEntryPage() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const restoredState = location.state?.restoreState;
-  const [input, setInput] = useState(restoredState?.input || "");
-  const [ingredients, setIngredients] = useState(restoredState?.ingredients || []);
-  const [loading, setLoading] = useState(false);
-  const [recommendedRecipes, setRecommendedRecipes] = useState(restoredState?.recommendedRecipes || []);
-  const [additionalRecipes, setAdditionalRecipes] = useState(restoredState?.additionalRecipes || []);
-  const [error, setError] = useState(restoredState?.error || null);
+  const restored = useLocation().state?.restoreState;
+  const [inputValue, setInputValue] = useState(restored?.input || '');
+  const [ingredients, setIngredients] = useState(() =>
+    [...new Set((restored?.ingredients || []).map(formatIngredientName).filter(Boolean))]
+  );
+  const search = useIngredientSearch(ingredients, { ingredients, input: inputValue });
+  const { isGenerating, handleFindRecipes, resetSearch } = search;
+  const inputRef = useRef(null);
+  const [isFocused, setIsFocused] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [inlineFeedback, setInlineFeedback] = useState(null);
 
-  const addIngredient = () => {
-    const trimmed = input.trim();
-    if (!trimmed) return;
-    const newItems = trimmed.split(",").map((s) => s.trim()).filter(Boolean);
-    setIngredients((prev) => [...new Set([...prev, ...newItems])]);
-    setInput("");
-    setRecommendedRecipes([]);
-    setAdditionalRecipes([]);
-    setError(null);
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2800);
   };
 
-  const removeIngredient = (item) => {
-    setIngredients((prev) => prev.filter((x) => x !== item));
-    setRecommendedRecipes([]);
-    setAdditionalRecipes([]);
-    setError(null);
+  const showInlineFeedback = (msg) => {
+    setInlineFeedback(msg);
+    setTimeout(() => setInlineFeedback(null), 3200);
   };
 
-  const handleFind = async () => {
-    if (ingredients.length === 0) return;
-    setLoading(true);
-    setError(null);
-    setRecommendedRecipes([]);
-    setAdditionalRecipes([]);
-    try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(
-        `${API_BASE}/recommend?ingredients=${encodeURIComponent(ingredients.join(","))}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      const data = await res.json();
-      if (res.status === 401) {
-        localStorage.removeItem("token");
-        navigate("/auth", { replace: true });
-        return;
+  // Add one or more comma-separated ingredients with duplicate prevention
+  const addIngredientsFromString = (rawString) => {
+    const tokens = rawString
+      .split(',')
+      .map(formatIngredientName)
+      .filter((t) => t.length > 0);
+
+    if (tokens.length === 0) return;
+
+    const existingLower = new Set(ingredients.map((i) => i.toLowerCase()));
+    const added = [];
+    const duplicates = [];
+
+    tokens.forEach((token) => {
+      const key = token.toLowerCase();
+      if (existingLower.has(key)) {
+        duplicates.push(token);
+      } else {
+        existingLower.add(key);
+        added.push(token);
       }
-      if (!res.ok) throw new Error(data.detail || "Failed to fetch recipes");
-      setRecommendedRecipes(data.recommended_recipes || []);
-      setAdditionalRecipes(data.additional_recipes || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+    });
+
+    if (added.length > 0) {
+      resetSearch();
+    setIngredients((prev) => [...prev, ...added]);
+    }
+
+    if (duplicates.length > 0) {
+      const dupText =
+        duplicates.length === 1
+          ? `"${duplicates[0]}" is already in your list.`
+          : `Skipped duplicate(s): ${duplicates.join(', ')}.`;
+      showInlineFeedback(dupText);
     }
   };
 
-  const goToRecipe = (recipe) => {
-    navigate(`/recipe/${encodeURIComponent(recipe.name || recipe)}`, {
-      state: {
-        recipe,
-        detectedIngredients: ingredients,
-        returnTo: {
-          path: "/manual-entry",
-          state: {
-            input,
-            ingredients,
-            recommendedRecipes,
-            additionalRecipes,
-            error,
-          },
-        },
-      },
-    });
+  const handleFormSubmit = (e) => {
+    e.preventDefault();
+    if (!inputValue.trim()) return;
+    addIngredientsFromString(inputValue);
+    setInputValue('');
+    inputRef.current?.focus();
   };
 
-  const CARD = { background: "rgba(250,246,237,0.97)", borderRadius: 20, padding: 20, backdropFilter: "blur(8px)" };
+  const handleQuickAdd = (item) => {
+    const exists = ingredients.some((i) => i.toLowerCase() === item.toLowerCase());
+    if (exists) {
+      showInlineFeedback(`"${item}" is already added.`);
+      return;
+    }
+    resetSearch();
+    setIngredients((prev) => [...prev, item]);
+    showToast(`Added ${item} to your kitchen list.`);
+  };
+
+  const handleRemoveIngredient = (target) => {
+    resetSearch();
+    setIngredients((prev) => prev.filter((item) => item !== target));
+  };
+
+  const handleClearAll = () => {
+    resetSearch();
+    setIngredients([]);
+    showToast('Ingredient list cleared.');
+  };
 
   return (
-    <div style={{ maxWidth: 760, margin: "0 auto", padding: "24px 24px 80px" }}>
-      <motion.button
-        initial={{ opacity: 0, x: -12 }}
-        animate={{ opacity: 1, x: 0 }}
-        onClick={() => navigate("/dashboard")}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 6,
-          fontSize: "0.82rem",
-          color: "#ffffff",
-          background: "rgba(255,255,255,0.15)",
-          border: "1px solid rgba(255,255,255,0.3)",
-          borderRadius: 8,
-          padding: "6px 12px",
-          cursor: "pointer",
-          marginBottom: 20,
-        }}
-        onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.25)")}
-        onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.15)")}
-      >
-        <ArrowLeft size={15} /> Back to Dashboard
-      </motion.button>
-
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        style={{ ...CARD, marginBottom: 14, border: "1px solid rgba(74,158,107,0.2)" }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
-          <ChefHat size={18} color="#4a9e6b" />
-          <h2 style={{ fontWeight: 800, color: "#2d2d2d", fontSize: "1rem", margin: 0 }}>
-            Type Your Ingredients
-          </h2>
-        </div>
-
-        <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && addIngredient()}
-            placeholder="e.g. chicken, onion, tomato (comma separated)"
-            style={{
-              flex: 1,
-              padding: "10px 14px",
-              borderRadius: 10,
-              background: "#fdfaf5",
-              border: "1.5px solid rgba(74,158,107,0.3)",
-              color: "#2d2d2d",
-              fontSize: "0.88rem",
-              outline: "none",
-              fontFamily: "inherit",
-            }}
-            onFocus={(e) => {
-              e.target.style.border = "1.5px solid #4a9e6b";
-              e.target.style.boxShadow = "0 0 0 3px rgba(74,158,107,0.1)";
-            }}
-            onBlur={(e) => {
-              e.target.style.border = "1.5px solid rgba(74,158,107,0.3)";
-              e.target.style.boxShadow = "none";
-            }}
-          />
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={addIngredient}
-            style={{
-              padding: "10px 16px",
-              borderRadius: 10,
-              border: "none",
-              background: "#4a9e6b",
-              color: "#fff",
-              cursor: "pointer",
-              fontFamily: "inherit",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              fontWeight: 700,
-              fontSize: "0.88rem",
-            }}
+    <IngredientEntry>
+      {/* Subtle Toast Notification */}
+      <AnimatePresence>
+        {toast && (
+          <Motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl bg-[#133828] px-5 py-3.5 text-sm font-medium text-[#F9F6F0] shadow-2xl border border-[#2E8B57]/40"
           >
-            <Plus size={16} /> Add
-          </motion.button>
-        </div>
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#D97736] text-white">
+              <Sparkles className="h-3.5 w-3.5" />
+            </span>
+            <span>{toast}</span>
+          </Motion.div>
+        )}
+      </AnimatePresence>
 
-        <AnimatePresence>
-          {ingredients.length > 0 && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
-              {ingredients.map((item) => (
-                <motion.span
-                  key={item}
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.8 }}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 5,
-                    padding: "5px 12px",
-                    borderRadius: 20,
-                    fontSize: "0.8rem",
-                    fontWeight: 600,
-                    background: "rgba(74,158,107,0.12)",
-                    color: "#2d6a4a",
-                    border: "1px solid rgba(74,158,107,0.3)",
-                  }}
+      {/* MAIN CONTENT */}
+      <main className="relative flex-1 overflow-x-clip px-5 py-10 sm:px-8 lg:py-14">
+        {/* Subtle Decorative Botanical Line Art SVG */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 220 220"
+          className="pointer-events-none fixed right-[-40px] top-28 hidden h-64 w-64 text-[#2E8B57]/[0.07] lg:block"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        >
+          <path d="M110 200 C110 130, 145 75, 195 30" strokeLinecap="round" />
+          <path d="M118 150 C80 140, 55 110, 48 72 C85 78, 112 108, 118 150 Z" />
+          <path d="M138 108 C165 102, 192 80, 200 45 C166 50, 144 74, 138 108 Z" />
+          <path d="M126 128 C98 110, 82 82, 82 48 C110 64, 125 94, 126 128 Z" />
+        </svg>
+
+        <div className="relative mx-auto max-w-4xl space-y-8">
+          {/* HERO SECTION */}
+          <Motion.section
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+            className="text-center space-y-3"
+          >
+            <h1 className="font-editorial text-4xl font-semibold tracking-tight text-[#133828] sm:text-5xl lg:text-[54px] leading-[1.08]">
+              Tell Us What You Have
+            </h1>
+            <p className="mx-auto max-w-xl text-base text-[#5B7064] sm:text-lg">
+              Enter your ingredients and turn everyday items into delicious meals.
+            </p>
+          </Motion.section>
+
+          {/* 2, 3, 4, 5. UNIFIED DISTRACTION-FREE INPUT STUDIO CARD */}
+          <Motion.section
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.08, duration: 0.4 }}
+            className="rounded-[30px] border border-[#E5DDD0] bg-white p-6 shadow-[0_18px_50px_-24px_rgba(19,56,40,0.18)] sm:p-9 space-y-8"
+          >
+            {/* Ingredient Input Form */}
+            <div className="space-y-2.5">
+              <form
+                onSubmit={handleFormSubmit}
+                className={`flex flex-col gap-3 rounded-2xl border-2 bg-[#FAF8F4] p-2 transition-all duration-200 sm:flex-row sm:items-center ${
+                  isFocused
+                    ? 'border-[#2E8B57] bg-white ring-4 ring-[#2E8B57]/10 shadow-sm'
+                    : 'border-[#E5DDD0] hover:border-[#2E8B57]/50'
+                }`}
+              >
+                <div className="flex flex-1 items-center gap-3 px-3 py-1.5">
+                  <Utensils
+                    className={`h-5 w-5 shrink-0 transition-colors ${
+                      isFocused ? 'text-[#2E8B57]' : 'text-[#7A8F82]'
+                    }`}
+                  />
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                    onFocus={() => setIsFocused(true)}
+                    onBlur={() => setIsFocused(false)}
+                    placeholder="e.g., Chicken, Onion, Tomato, Garlic..."
+                    className="w-full bg-transparent text-base text-[#1C2A22] placeholder-[#8C9E93] focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#D97736] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#C26528] active:scale-[0.98]"
                 >
-                  {item}
+                  <Plus className="h-4 w-4 stroke-[2.5]" />
+                  Add Ingredient
+                </button>
+              </form>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <p className="text-xs text-[#5B7064]">
+                  Tip: Separate multiple items with commas or press{' '}
+                  <kbd className="rounded border border-[#E5DDD0] bg-[#FAF8F4] px-1.5 py-0.5 font-sans text-[11px] font-semibold text-[#133828]">
+                    Enter
+                  </kbd>
+                </p>
+
+                <AnimatePresence>
+                  {inlineFeedback && (
+                    <Motion.p
+                      initial={{ opacity: 0, x: 6 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0 }}
+                      className="text-xs font-medium text-[#D97736]"
+                    >
+                      {inlineFeedback}
+                    </Motion.p>
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+
+            {/* Quick Add Suggestions */}
+            <div className="space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5B7064]">
+                Quick Add Staples
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_ADD_SUGGESTIONS.map((item) => {
+                  const alreadyAdded = ingredients.some(
+                    (i) => i.toLowerCase() === item.toLowerCase()
+                  );
+                  return (
+                    <Motion.button
+                      key={item}
+                      type="button"
+                      whileTap={{ scale: 0.95 }}
+                      onClick={() => handleQuickAdd(item)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
+                        alreadyAdded
+                          ? 'border-[#2E8B57]/30 bg-[#F2F9F5] text-[#2E8B57]'
+                          : 'border-[#E5DDD0] bg-[#FAF8F4] text-[#1C2A22] hover:border-[#2E8B57] hover:bg-white'
+                      }`}
+                    >
+                      {alreadyAdded ? (
+                        <Check className="h-3.5 w-3.5" />
+                      ) : (
+                        <Plus className="h-3.5 w-3.5 text-[#D97736]" />
+                      )}
+                      {item}
+                    </Motion.button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Selected Ingredients Section */}
+            <div className="space-y-4 border-t border-[#EFE9DD] pt-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="font-editorial text-xl font-semibold text-[#133828]">
+                    Your Kitchen List
+                  </h2>
+                  <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[#2E8B57] px-2 text-xs font-bold text-white">
+                    {ingredients.length}
+                  </span>
+                </div>
+
+                {ingredients.length > 0 && (
                   <button
-                    onClick={() => removeIngredient(item)}
-                    style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", color: "#2d6a4a" }}
+                    type="button"
+                    onClick={handleClearAll}
+                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-[#5B7064] transition-colors hover:bg-red-50 hover:text-red-700"
                   >
-                    <X size={12} />
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Clear All
                   </button>
-                </motion.span>
-              ))}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </motion.div>
+                )}
+              </div>
 
-      {error && (
-        <div
-          style={{
-            marginBottom: 12,
-            padding: "10px 14px",
-            borderRadius: 10,
-            background: "rgba(239,68,68,0.1)",
-            border: "1px solid rgba(239,68,68,0.25)",
-            color: "#dc2626",
-            fontSize: "0.85rem",
-          }}
-        >
-          {error}
+              {ingredients.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#DDD3C3] bg-[#FAF8F4] px-5 py-8 text-center">
+                  <p className="text-sm font-medium text-[#5B7064]">
+                    Your kitchen list is empty.
+                  </p>
+                  <p className="mt-1 text-xs text-[#7A8F82]">
+                    Type an ingredient above or tap a quick-add staple to get started.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <AnimatePresence>
+                    {ingredients.map((item) => (
+                      <Motion.span
+                        key={item}
+                        layout
+                        initial={{ opacity: 0, scale: 0.8 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.75 }}
+                        transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                        className="inline-flex items-center gap-2 rounded-full border border-[#2E8B57]/30 bg-[#F2F9F5] pl-4 pr-2 py-1.5 text-sm font-medium text-[#133828] shadow-sm"
+                      >
+                        <span>{item}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveIngredient(item)}
+                          aria-label={`Remove ${item}`}
+                          className="flex h-5 w-5 items-center justify-center rounded-full text-[#5B7064] transition-colors hover:bg-[#133828] hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </Motion.span>
+                    ))}
+                  </AnimatePresence>
+                </div>
+              )}
+            </div>
+
+            {/* Find Recipes Action Row */}
+            <div className="flex flex-col items-stretch justify-between gap-3 border-t border-[#EFE9DD] pt-6 sm:flex-row sm:items-center">
+              <button
+                type="button"
+                disabled={ingredients.length === 0 || isGenerating}
+                onClick={handleFindRecipes}
+                className={`inline-flex items-center justify-center gap-2 rounded-full px-8 py-3.5 text-sm font-semibold shadow-md transition-all ${
+                  ingredients.length === 0 || isGenerating
+                    ? 'cursor-not-allowed bg-[#133828]/45 text-[#F9F6F0]/80'
+                    : 'bg-[#133828] text-[#F9F6F0] hover:bg-[#1B4D38] active:scale-[0.98]'
+                }`}
+              >
+                <Sparkles
+                  className={`h-4 w-4 text-[#E9A16B] ${isGenerating ? 'animate-spin' : ''}`}
+                />
+                {isGenerating ? 'Crafting Recipe Ideas...' : 'Find Recipes'}
+                {!isGenerating && <ArrowRight className="h-4 w-4" />}
+              </button>
+            </div>
+          </Motion.section>
         </div>
-      )}
 
-      {loading && (
-        <RecipeGenerationLoader
-          title="Finding recipes from your ingredients"
-          description="We're matching your ingredient list against the recipe database and sorting the best fits."
-          steps={[
-            { label: "Checking ingredients", Icon: ChefHat },
-            { label: "Finding close matches", Icon: ArrowRight },
-            { label: "Preparing suggestions", Icon: Plus },
-          ]}
-        />
-      )}
 
-      <RecipeRecommendationSection
-        title="Recommended Recipes"
-        recipes={recommendedRecipes}
-        ingredientsFallback={ingredients}
-        onRecipeClick={goToRecipe}
-        cardStyle={CARD}
-      />
-
-      <RecipeRecommendationSection
-        title="You can try these recipes by adding other ingredients"
-        recipes={additionalRecipes}
-        ingredientsFallback={ingredients}
-        onRecipeClick={goToRecipe}
-        variant="additional"
-        cardStyle={CARD}
-      />
-
-      {ingredients.length > 0 && (
-        <motion.button
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          onClick={handleFind}
-          disabled={loading}
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.97 }}
-          style={{
-            marginTop: 4,
-            width: "100%",
-            padding: "13px",
-            borderRadius: 14,
-            border: "none",
-            cursor: loading ? "not-allowed" : "pointer",
-            background: loading ? "rgba(74,158,107,0.4)" : "#4a9e6b",
-            color: "#fff",
-            fontSize: "0.95rem",
-            fontWeight: 700,
-            fontFamily: "inherit",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 10,
-          }}
-        >
-          {loading
-            ? <><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /> Finding Recipes...</>
-            : <><ChefHat size={16} /> Find Recipes ({ingredients.length} ingredient{ingredients.length > 1 ? "s" : ""})</>}
-        </motion.button>
-      )}
-    </div>
+        <IngredientResults search={search} ingredients={ingredients} />
+      </main>
+    </IngredientEntry>
   );
 }

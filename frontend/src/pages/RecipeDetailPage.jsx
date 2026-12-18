@@ -1,16 +1,84 @@
+import brandLogo from '../assets/splash-logo.png';
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation, useParams } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion as Motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowLeft, Clock, Leaf, Flame, ChefHat, Send,
-  BookOpen, ShoppingBasket, MessageCircle, Sparkles, Heart,
-} from "lucide-react";
-import RecipeImage from "../components/RecipeImage";
-import RecipeGenerationLoader from "../components/RecipeGenerationLoader";
+  LayoutDashboard,
+  Heart,
+  History,
+  User,
+  Settings,
+  LogOut,
+  Leaf,
+  Clock,
+  ArrowLeft,
+  Sparkles,
+  Check,
+  Flame,
+  Send,
+  Menu,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  AlertCircle,
+  MessageCircle,
+  Timer,
+  Utensils,
+} from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "https://aahara-ai-4.onrender.com";
+// Navigation items matching existing Aahara.AI dashboard
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'wishlist', label: 'Wishlist', icon: Heart },
+  { id: 'history', label: 'History', icon: History },
+  { id: 'profile', label: 'Profile', icon: User },
+  { id: 'settings', label: 'Settings', icon: Settings },
+];
+import RecipeImage from "../components/RecipeImage";
+import { API_BASE } from "../config/api";
+import './RecipeDetailPage.css';
+
+const SPICE_LEVELS = [
+  { id: 'mild', label: 'Mild', chilis: '🌶️', desc: 'Gentle warmth, family-friendly' },
+  { id: 'medium', label: 'Medium', chilis: '🌶️🌶️', desc: 'Balanced aromatic heat' },
+  { id: 'spicy', label: 'Spicy', chilis: '🌶️🌶️🌶️', desc: 'Bold & fiery masala kick' },
+];
+
+const COOKING_TIMES = [
+  { id: 'quick', label: 'Quick', hint: 'Faster', desc: 'Streamlined weeknight method' },
+  { id: 'normal', label: 'Normal', hint: 'Standard', desc: 'Classic balanced simmer' },
+  { id: 'elaborate', label: 'Elaborate', hint: 'Detailed', desc: 'Slow-roasted depth & smoke' },
+];
+
+// Suggested questions for the AI Cooking Assistant
+const SUGGESTED_QUESTIONS = [
+  'Can I substitute any ingredient?',
+  'How can I reduce the spice?',
+  'Can I meal prep this recipe?',
+];
+
+function formatSteps(result) {
+  if (!result || result.error) return [];
+  const content = result.instructions || result.recipe_instructions || result.steps || result.message || result;
+  const lines = typeof content === 'string' ? content.split(/\n+/).filter(Boolean) : Array.isArray(content) ? content : [content];
+  return lines.map((line, index) => {
+    const raw = line?.instruction || line?.text || line?.description || line?.step || line;
+    const text = typeof raw === 'string' ? raw.replace(/^\s*(?:step\s*)?\d+[.:)]\s+/i, '') : JSON.stringify(line);
+    return { step: index + 1, title: line?.title || 'Step ' + (index + 1), duration: line?.duration, text };
+  });
+}
+
+function toggleItem(setItems, id) {
+  setItems(items => items.includes(id) ? items.filter(value => value !== id) : [...items, id]);
+}
 
 export default function RecipeDetailPage() {
+  const location = useLocation();
+  return <RecipeDetail key={location.key} />;
+}
+
+function RecipeDetail() {
   const navigate = useNavigate();
   const location = useLocation();
   const { recipeName } = useParams();
@@ -25,7 +93,6 @@ export default function RecipeDetailPage() {
 
   const [instructions, setInstructions] = useState(null);
   const [loadingInstructions, setLoadingInstructions] = useState(false);
-  const [activeTab, setActiveTab] = useState("overview");
   const [prefs, setPrefs] = useState({ spice_level: "medium", cooking_time: "normal" });
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [wishlistRecipeId, setWishlistRecipeId] = useState(null);
@@ -34,7 +101,7 @@ export default function RecipeDetailPage() {
 
   const [messages, setMessages] = useState([{
     role: "assistant",
-    text: `Hi! I'm your cooking assistant for **${name}**. Ask me anything — substitutions, tips, spice adjustments, or any doubts! 🍳`,
+    text: `Hi! I'm your cooking assistant for ${name}. Ask me anything — substitutions, tips, spice adjustments, or any doubts! 🍳`,
   }]);
   const [chatInput, setChatInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
@@ -46,20 +113,6 @@ export default function RecipeDetailPage() {
     pendingScrollRef.current += 1;
     setMessages((prev) => [...prev, msg]);
   };
-
-  useEffect(() => {
-    setInstructions(null);
-    setChatInput("");
-    setCooldownUntil(null);
-    setMessages([{
-      role: "assistant",
-      text: `Hi! I'm your cooking assistant for **${name}**. Ask me anything about this recipe - ingredients, steps, substitutions, spice adjustments, or meal prep tips.`,
-    }]);
-  }, [name]);
-
-  useEffect(() => {
-    setInstructions(null);
-  }, [prefs.spice_level, prefs.cooking_time]);
 
   useEffect(() => { window.scrollTo({ top: 0, behavior: "auto" }); }, []);
 
@@ -113,7 +166,7 @@ export default function RecipeDetailPage() {
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
-      } catch {}
+      } catch { /* History is best effort. */ }
     };
     recordHistory();
   }, [recipe.id, name]);
@@ -162,7 +215,7 @@ export default function RecipeDetailPage() {
   };
 
   const fetchInstructions = async () => {
-    if (instructions || loadingInstructions) return;
+    if (loadingInstructions) return;
     if (cooldownUntil && Date.now() < cooldownUntil) return;
     setLoadingInstructions(true);
     try {
@@ -180,8 +233,8 @@ export default function RecipeDetailPage() {
     finally { setLoadingInstructions(false); }
   };
 
-  const sendChat = async () => {
-    const text = chatInput.trim();
+  const sendChat = async (question = chatInput) => {
+    const text = question.trim();
     if (!text || chatLoading) return;
     if (cooldownUntil && Date.now() < cooldownUntil) {
       appendMessage({ role: "assistant", text: "Please wait a minute and try again." });
@@ -214,347 +267,684 @@ export default function RecipeDetailPage() {
     finally { setChatLoading(false); }
   };
 
-  const CARD = { background: "rgba(250,246,237,0.97)", borderRadius: 20, backdropFilter: "blur(8px)" };
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [checkedIngredients, setCheckedIngredients] = useState([]);
+  const [completedSteps, setCompletedSteps] = useState([]);
+  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const displayName = user?.full_name?.trim() || user?.email?.split('@')[0] || 'Chef';
+  const initials = displayName.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  const spiceLevel = prefs.spice_level;
+  const cookingTime = prefs.cooking_time;
+  const steps = formatSteps(instructions);
+  const generationError = instructions?.error;
+  const ingredients = (Array.isArray(recipeIngredients) ? recipeIngredients : [recipeIngredients]).map((value, id) => ({
+    id, name: value?.name || String(value), qty: value?.quantity || value?.qty
+  }));
 
-  const TAB = (active) => ({
-    padding: "10px 18px", borderRadius: "10px 10px 0 0", fontSize: "0.85rem", fontWeight: 600,
-    border: "none", cursor: "pointer", fontFamily: "inherit", transition: "all 0.2s",
-    background: active ? "rgba(250,246,237,0.97)" : "rgba(250,246,237,0.4)",
-    color: active ? "#C8873A" : "#6b7280",
-    borderBottom: active ? "2px solid #C8873A" : "2px solid transparent",
-  });
+  useEffect(() => {
+    if (!cooldownUntil) return;
+    const timer = setTimeout(() => setCooldownUntil(null), Math.max(0, cooldownUntil - Date.now()));
+    return () => clearTimeout(timer);
+  }, [cooldownUntil]);
+
+  function choosePreference(key, value) {
+    if (prefs[key] === value) return;
+    setPrefs({ ...prefs, [key]: value });
+    setInstructions(null);
+    setCompletedSteps([]);
+  }
+
+  function logout() {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    navigate('/auth', { replace: true });
+  }
 
   return (
-    <div style={{ maxWidth: 860, margin: "0 auto", padding: "24px 24px 80px" }}>
+    <div className="aahara-recipe">
+    <div
+      className="min-h-screen flex bg-[#F9F6F0] text-[#1C2A22] selection:bg-[#133828] selection:text-[#F9F6F0]"
+      style={{
+        fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif",
+      }}
+    >
+      {/* Google Fonts & Keyframes */}
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        .font-editorial { font-family: 'Fraunces', Georgia, serif; }
+        @keyframes shimmerBar {
+          0% { transform: translateX(-100%); }
+          100% { transform: translateX(100%); }
+        }
+        .animate-shimmer {
+          animation: shimmerBar 1.6s ease-in-out infinite;
+        }
+      `}</style>
+      {/* Mobile Drawer Overlay */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <Motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 z-40 bg-[#0D2218]/60 backdrop-blur-sm lg:hidden"
+          />
+        )}
+      </AnimatePresence>
 
-      <motion.button initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }}
-        onClick={() => {
-          const returnTo = location.state?.returnTo;
-          if (returnTo?.path) {
-            navigate(returnTo.path, { replace: true, state: { restoreState: returnTo.state } });
-            return;
-          }
-          navigate(-1);
-        }}
-        style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.82rem",
-          color: "#ffffff", background: "rgba(255,255,255,0.15)", border: "1px solid rgba(255,255,255,0.3)",
-          borderRadius: 8, padding: "6px 12px", cursor: "pointer", marginBottom: 20 }}
-        onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.25)")}
-        onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.15)")}>
-        <ArrowLeft size={15} /> Back
-      </motion.button>
+      {/* Collapsible Forest-Green Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-[#133828] text-[#F2EDE4] transition-all duration-300 ease-out lg:sticky lg:h-screen shrink-0 lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0 w-72' : '-translate-x-full'
+        } ${sidebarCollapsed ? 'lg:w-[88px]' : 'lg:w-[264px]'}`}
+      >
+        <div className="flex items-center justify-between bg-[#133828] px-6 py-7">
+          <div className="flex items-center gap-2 font-editorial text-xl sm:text-2xl font-bold text-[#F9F6F0]">
+            <img src={brandLogo} alt={sidebarCollapsed && !mobileMenuOpen ? "Aahara.Ai" : ""}
+              className="h-[1em] w-[1em] shrink-0 object-contain invert mix-blend-screen" />
+            {(!sidebarCollapsed || mobileMenuOpen) && <span>Aahara.Ai</span>}
+          </div>
+          <button
+            onClick={() => setMobileMenuOpen(false)}
+            className="rounded-lg p-1.5 text-[#F9F6F0] hover:bg-white/10 lg:hidden"
+            aria-label="Close menu"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
 
-      <div style={{ display: "flex", gap: 4, marginBottom: 0 }}>
-        <button style={TAB(activeTab === "overview")} onClick={() => setActiveTab("overview")}>
-          <span style={{ display: "flex", alignItems: "center", gap: 6 }}><ShoppingBasket size={14} /> Overview</span>
-        </button>
-      </div>
+        <nav className="flex-1 space-y-1.5 px-3 py-6">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = (location.state?.returnTo?.path || '/dashboard') === '/' + item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  navigate('/' + item.id);
+                  setMobileMenuOpen(false);
+                }}
+                className={`group flex w-full items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200 ${
+                  isActive
+                    ? 'bg-[#F9F6F0] text-[#133828] shadow-sm'
+                    : 'text-[#C8DBD0] hover:bg-white/10 hover:text-white'
+                } ${sidebarCollapsed && !mobileMenuOpen ? 'justify-center px-0' : ''}`}
+                title={sidebarCollapsed ? item.label : undefined}
+              >
+                <Icon
+                  className={`h-[19px] w-[19px] shrink-0 ${
+                    isActive ? 'text-[#133828]' : 'text-[#9CBBA9] group-hover:text-white'
+                  }`}
+                />
+                {(!sidebarCollapsed || mobileMenuOpen) && <span>{item.label}</span>}
+                {isActive && (!sidebarCollapsed || mobileMenuOpen) && (
+                  <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#D97736]" />
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
-      <div style={{ ...CARD, padding: 24, borderRadius: "0 16px 16px 16px", border: "1px solid rgba(200,135,58,0.2)" }}>
-        <AnimatePresence mode="wait">
-          {activeTab === "overview" && (
-            <motion.div key="overview" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+        <div className="hidden lg:flex px-4 py-2 justify-end">
+          <button
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            className="rounded-lg p-2 text-[#9CBBA9] hover:bg-white/10 hover:text-white transition-colors"
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+          </button>
+        </div>
 
-              <div style={{ display: "flex", gap: 20, marginBottom: 24, alignItems: "flex-start" }}>
-                <div style={{ width: 140, height: 140, flexShrink: 0 }}>
-                  <RecipeImage
-                    name={name}
-                    ingredients={recipeIngredients}
-                    imageUrl={recipe.image_url}
-                    imageFallbackUrl={recipe.image_fallback_url}
-                    alt={name}
-                    style={{ width: 140, height: 140, borderRadius: 16, objectFit: "cover",
-                      border: "1px solid rgba(200,135,58,0.2)" }}
-                  />
+        <div className="border-t border-white/10 p-4">
+          <button
+            onClick={logout}
+            className={`flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-[#E8C6B0] hover:bg-[#D97736]/20 hover:text-white transition-colors ${
+              sidebarCollapsed && !mobileMenuOpen ? 'justify-center px-0' : ''
+            }`}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            {(!sidebarCollapsed || mobileMenuOpen) && <span>Logout</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Wrapper */}
+      <div className="flex flex-1 flex-col min-w-0">
+        {/* Top Utility Bar */}
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-[#E5DDD0] bg-[#F9F6F0]/90 px-5 py-4 backdrop-blur-md sm:px-8 lg:px-10">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="rounded-xl border border-[#E5DDD0] bg-white p-2 text-[#133828] shadow-sm hover:bg-[#F2EDE4] lg:hidden"
+              aria-label="Open menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+
+            <button
+
+              onClick={() => {
+                const returnTo = location.state?.returnTo;
+                if (returnTo?.path) {
+                  navigate(returnTo.path, { replace: true, state: { restoreState: returnTo.state } });
+                  return;
+                }
+                navigate(-1);
+              }}
+              className="inline-flex items-center gap-2 rounded-full border border-[#E5DDD0] bg-white px-3.5 py-2 text-xs font-semibold text-[#133828] shadow-sm hover:border-[#133828]/40 hover:bg-[#F4EFE6] transition-all"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Back to Recommendations</span>
+              <span className="sm:hidden">Back</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button onClick={() => navigate("/wishlist")} className="hidden md:flex items-center gap-2 rounded-full border border-[#E5DDD0] bg-white px-4 py-1.5 text-xs text-[#5B7064] shadow-sm">
+              <Heart className="h-3.5 w-3.5 text-[#7A8F82]" />
+              <span>Saved recipes</span>
+            </button>
+
+            {/* User Profile Pill with #2E8B57 Sea Green */}
+            <button
+              onClick={() => navigate('/profile')}
+              className="flex items-center gap-2 rounded-full border border-[#E5DDD0] bg-white py-1 pl-1 pr-3 text-xs font-semibold shadow-sm hover:border-[#2E8B57]/40 transition-colors"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#2E8B57] text-[11px] font-semibold text-white">
+                {initials}
+              </span>
+              <span className="hidden sm:inline truncate max-w-36 text-[#2E8B57]">{displayName}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable Recipe Detail Content */}
+        <main className="flex-1 px-5 py-7 sm:px-8 lg:px-10 lg:py-9">
+          <div className="mx-auto max-w-6xl space-y-8">
+            {/* 1. RECIPE OVERVIEW HERO */}
+            <Motion.section
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: 'easeOut' }}
+              className="overflow-hidden rounded-[28px] border border-[#E5DDD0] bg-white shadow-[0_14px_40px_-20px_rgba(19,56,40,0.18)]"
+            >
+              <div className="relative h-64 sm:h-80 lg:h-[360px] w-full overflow-hidden">
+
+                <RecipeImage name={name} ingredients={recipeIngredients}
+                  imageUrl={recipe.image_url} imageFallbackUrl={recipe.image_fallback_url}
+                  alt={name}
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0D261B]/85 via-[#0D261B]/25 to-transparent" />
+
+                {/* Top Floating Badges + Wishlist Heart */}
+                <div className="absolute inset-x-0 top-0 flex items-center justify-between p-5 sm:p-7">
+                  {recipe.is_veg != null ? (
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white shadow-md backdrop-blur-md ${
+                      recipe.is_veg ? 'bg-[#2E8B57]/95' : 'bg-[#C2410C]/95'
+                    }`}
+                  >
+                    <Leaf className="h-3.5 w-3.5" />
+                    {recipe.is_veg ? 'Vegetarian' : 'Non-Vegetarian'}
+                  </span>
+                  ) : <span />}
+                  <Motion.button
+                    whileTap={{ scale: 0.85 }}
+                    whileHover={{ scale: 1.06 }}
+                    onClick={toggleWishlist}
+                    disabled={wishlistLoading} aria-pressed={isWishlisted} aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
+                    className="flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-[#133828] shadow-lg backdrop-blur-md transition-colors hover:bg-white"
+                  >
+                    <Heart
+                      className={`h-5 w-5 transition-colors ${
+                        isWishlisted ? 'fill-[#D97736] text-[#D97736]' : 'text-[#133828]'
+                      }`}
+                    />
+                  </Motion.button>
                 </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-                    <h1 style={{ fontFamily: '"Playfair Display", Georgia, serif',
-                      fontSize: "1.6rem", fontWeight: 900, color: "#2d2d2d", margin: 0 }}>
-                      {name}
-                    </h1>
-                    <button
-                      onClick={toggleWishlist}
-                      disabled={wishlistLoading}
-                      aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
-                      title={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
-                      style={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: "50%",
-                        border: "1px solid rgba(200,135,58,0.22)",
-                        background: isWishlisted ? "rgba(220,38,38,0.08)" : "#fff",
-                        color: isWishlisted ? "#dc2626" : "#7c4a10",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        cursor: wishlistLoading ? "not-allowed" : "pointer",
-                        flexShrink: 0,
-                        padding: 0,
-                      }}>
-                      <Heart
-                        size={16}
-                        color={isWishlisted ? "#dc2626" : "#7c4a10"}
-                        fill={isWishlisted ? "#dc2626" : "transparent"}
+
+                {/* Bottom Title & Quick Meta */}
+                <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 text-white">
+                  <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-[#E5EFE9] mb-2.5">
+                    {recipe.cooking_time_minutes && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 backdrop-blur-md border border-white/20">
+                      <Clock className="h-3.5 w-3.5 text-[#E9A16B]" />
+                      {recipe.cooking_time_minutes} min
+                    </span>
+                    )}
+                    {recipe.servings && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 backdrop-blur-md border border-white/20">
+                      <Utensils className="h-3.5 w-3.5 text-[#E9A16B]" />
+                      {recipe.servings} servings
+                    </span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 backdrop-blur-md border border-white/20">
+                      <Sparkles className="h-3.5 w-3.5 text-[#E9A16B]" />
+                      AI Recommended
+                    </span>
+                  </div>
+                  <h1 className="font-editorial text-3xl font-semibold leading-tight sm:text-4xl lg:text-5xl">
+                    {name}
+                  </h1>
+                  {recipe.description && (
+                  <p className="mt-2 max-w-2xl text-sm text-[#DCE7E0] sm:text-base">
+                    {recipe.description}
+                  </p>
+                  )}
+                </div>
+              </div>
+            </Motion.section>
+
+            {/* 2. INGREDIENTS & PERSONALIZED COOKING PREFERENCES (Side-by-side on desktop) */}
+            <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              {/* Ingredients Checklist Card */}
+              <Motion.div
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.08 }}
+                className="rounded-[26px] border border-[#E5DDD0] bg-white p-6 sm:p-7 shadow-[0_10px_30px_-18px_rgba(19,56,40,0.12)]"
+              >
+                <div className="flex items-center justify-between mb-5">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D97736]">
+                      Kitchen Prep
+                    </p>
+                    <h2 className="font-editorial mt-1 text-2xl font-semibold text-[#133828]">
+                      Ingredients
+                    </h2>
+                  </div>
+                  <span className="rounded-full bg-[#E5F0EA] px-3 py-1 text-xs font-semibold text-[#133828]">
+                    {checkedIngredients.length} / {ingredients.length} ready
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {ingredients.map((ing) => {
+                    const checked = checkedIngredients.includes(ing.id);
+                    return (
+                      <button
+                        key={ing.id} aria-pressed={checked}
+                        onClick={() => toggleItem(setCheckedIngredients, ing.id)}
+                        className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition-all duration-200 ${
+                          checked
+                            ? 'border-[#2E8B57]/40 bg-[#F2F9F5]'
+                            : 'border-[#E5DDD0] bg-[#FAF8F4] hover:border-[#133828]/30'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                            checked
+                              ? 'border-[#2E8B57] bg-[#2E8B57] text-white'
+                              : 'border-[#C9BFAF] bg-white'
+                          }`}
+                        >
+                          {checked && <Check className="h-3.5 w-3.5" />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`break-words text-sm font-semibold transition-all ${
+                              checked
+                                ? 'line-through text-[#5B7064]'
+                                : 'text-[#1C2A22]'
+                            }`}
+                          >
+                            {ing.name}
+                          </p>
+                          <p className="truncate text-[11px] text-[#5B7064]">{ing.qty}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                  {!ingredients.length && <p>Ingredient list unavailable for this recipe.</p>}
+                </div>
+              </Motion.div>
+
+              {/* Personalized Cooking Preferences Card */}
+              <Motion.div
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.14 }}
+                className="flex flex-col justify-between rounded-[26px] border border-[#E5DDD0] bg-white p-6 sm:p-7 shadow-[0_10px_30px_-18px_rgba(19,56,40,0.12)] space-y-6"
+              >
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D97736]">
+                    Customize Flavor
+                  </p>
+                  <h2 className="font-editorial mt-1 text-2xl font-semibold text-[#133828]">
+                    Cooking Preferences
+                  </h2>
+                  <p className="mt-1 text-sm text-[#5B7064]">
+                    Tune spice heat and pace before generating AI instructions.
+                  </p>
+                </div>
+
+                {/* Spice Level Segmented Cards */}
+                <div className="space-y-2.5">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#5B7064]">
+                    <Flame className="h-3.5 w-3.5 text-[#D97736]" />
+                    Spice Level
+                  </label>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {SPICE_LEVELS.map((opt) => {
+                      const active = spiceLevel === opt.id;
+                      return (
+                        <button
+                          key={opt.id} disabled={loadingInstructions || !!cooldownUntil} aria-pressed={active}
+                          onClick={() => choosePreference('spice_level', opt.id)}
+                          className={`rounded-2xl border p-3 text-center transition-all duration-200 ${
+                            active
+                              ? 'border-[#133828] bg-[#133828] text-white shadow-md'
+                              : 'border-[#E5DDD0] bg-[#FAF8F4] text-[#1C2A22] hover:border-[#2E8B57]/60'
+                          }`}
+                        >
+                          <div className="text-base leading-none mb-1.5">{opt.chilis}</div>
+                          <div className="text-xs font-semibold">{opt.label}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Cooking Time Segmented Cards */}
+                <div className="space-y-2.5">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#5B7064]">
+                    <Timer className="h-3.5 w-3.5 text-[#2E8B57]" />
+                    Cooking Time
+                  </label>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {COOKING_TIMES.map((opt) => {
+                      const active = cookingTime === opt.id;
+                      return (
+                        <button
+                          key={opt.id} disabled={loadingInstructions || !!cooldownUntil} aria-pressed={active}
+                          onClick={() => choosePreference('cooking_time', opt.id)}
+                          className={`rounded-2xl border p-3 text-center transition-all duration-200 ${
+                            active
+                              ? 'border-[#2E8B57] bg-[#2E8B57] text-white shadow-md'
+                              : 'border-[#E5DDD0] bg-[#FAF8F4] text-[#1C2A22] hover:border-[#2E8B57]/60'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold">{opt.label}</div>
+                          <div
+                            className={`mt-1 text-[11px] ${
+                              active ? 'text-[#E3F3EA]' : 'text-[#5B7064]'
+                            }`}
+                          >
+                            {opt.hint}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Generate CTA */}
+                <div className="pt-1 flex flex-col gap-2">
+                  <button
+                    onClick={fetchInstructions}
+                    disabled={loadingInstructions || !!cooldownUntil}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#133828] px-6 py-3.5 text-sm font-semibold text-[#F9F6F0] shadow-md transition-all hover:bg-[#1B4D38] active:scale-[0.98] disabled:opacity-70"
+                  >
+                    <Sparkles className={`h-4 w-4 text-[#E9A16B] ${loadingInstructions ? 'animate-spin' : ''}`} />
+                    {loadingInstructions
+                      ? 'Crafting Personalized Steps...'
+                      : 'Generate Step-by-Step Instructions'}
+                  </button>
+                </div>
+              </Motion.div>
+            </section>
+
+            {/* 3. INSTRUCTIONS (Left) + STICKY AI COOKING ASSISTANT (Right) */}
+            <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+              {/* Step-by-Step Instructions Panel */}
+              <div className="lg:col-span-7 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D97736]">
+                      Guided Cooking
+                    </p>
+                    <h2 className="font-editorial text-2xl font-semibold text-[#133828] sm:text-3xl">
+                      Step-by-Step Instructions
+                    </h2>
+                  </div>
+                  <span className="rounded-full bg-white border border-[#E5DDD0] px-3.5 py-1 text-xs font-medium text-[#5B7064]">
+                    {completedSteps.length} / {steps.length} done
+                  </span>
+                </div>
+
+                {/* Loading Animation */}
+                {loadingInstructions && (
+                  <div className="space-y-4">
+                    <div className="relative overflow-hidden rounded-2xl border border-[#2E8B57]/30 bg-white p-5 shadow-sm">
+                      <div className="flex items-center gap-3 text-sm font-medium text-[#133828]">
+                        <Sparkles className="h-4 w-4 text-[#D97736] animate-pulse" />
+                        <span>
+                          Adapting recipe for <strong>{spiceLevel}</strong> spice &{' '}
+                          <strong>{cookingTime}</strong> pace...
+                        </span>
+                      </div>
+                      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#EFE9DD]">
+                        <div className="animate-shimmer h-full w-1/2 rounded-full bg-gradient-to-r from-[#2E8B57] via-[#D97736] to-[#2E8B57]" />
+                      </div>
+                    </div>
+                    {[1, 2, 3].map((n) => (
+                      <div
+                        key={n}
+                        className="h-24 animate-pulse rounded-2xl border border-[#E5DDD0] bg-white/80"
                       />
+                    ))}
+                  </div>
+                )}
+
+                {/* Error State with Retry */}
+                {!loadingInstructions && generationError && (
+                  <div className="flex flex-col items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-5 text-red-900">
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      <AlertCircle className="h-4 w-4 text-red-600" />
+                      {generationError}
+                    </div>
+                    <button
+                      onClick={fetchInstructions} disabled={!!cooldownUntil}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#133828] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1B4D38]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Retry Generation
                     </button>
                   </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
-                    {recipe.is_veg !== undefined && (
-                      <span style={{ display: "flex", alignItems: "center", gap: 4,
-                        padding: "4px 12px", borderRadius: 20, fontSize: "0.76rem", fontWeight: 600,
-                        background: recipe.is_veg ? "rgba(74,158,107,0.15)" : "rgba(220,38,38,0.1)",
-                        color: recipe.is_veg ? "#2d6a4a" : "#dc2626",
-                        border: `1px solid ${recipe.is_veg ? "rgba(74,158,107,0.3)" : "rgba(220,38,38,0.25)"}` }}>
-                        {recipe.is_veg ? <Leaf size={12} /> : <Flame size={12} />}
-                        {recipe.is_veg ? "Vegetarian" : "Non-Vegetarian"}
-                      </span>
-                    )}
-                    {recipe.cooking_time_minutes && (
-                      <span style={{ display: "flex", alignItems: "center", gap: 4,
-                        padding: "4px 12px", borderRadius: 20, fontSize: "0.76rem", fontWeight: 600,
-                        background: "rgba(200,135,58,0.1)", color: "#C8873A",
-                        border: "1px solid rgba(200,135,58,0.25)" }}>
-                        <Clock size={12} /> {recipe.cooking_time_minutes} min
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
+                )}
 
-              <div style={{ marginBottom: 20 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-                  <ShoppingBasket size={16} color="#4a9e6b" />
-                  <h2 style={{ fontWeight: 700, color: "#2d2d2d", fontSize: "0.95rem", margin: 0 }}>Ingredients</h2>
-                </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
-                  {recipeIngredients.length > 0
-                    ? recipeIngredients.map((ing, i) => (
-                      <span key={i} style={{ padding: "6px 14px", borderRadius: 20,
-                        fontSize: "0.82rem", fontWeight: 500,
-                        background: "rgba(74,158,107,0.1)", color: "#2d6a4a",
-                        border: "1px solid rgba(74,158,107,0.25)" }}>
-                        {ing}
-                      </span>
-                    ))
-                    : <p style={{ color: "#9ca3af", fontSize: "0.82rem" }}>No ingredient details available.</p>
-                  }
-                </div>
-              </div>
 
-              <div style={{ padding: 18, borderRadius: 14,
-                background: "rgba(200,135,58,0.06)", border: "1px solid rgba(200,135,58,0.2)", marginBottom: 18 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-                  <Sparkles size={16} color="#C8873A" />
-                  <h2 style={{ fontWeight: 700, color: "#C8873A", fontSize: "0.95rem", margin: 0 }}>Cooking Preferences</h2>
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12 }}>
-                  {[
-                    { label: "Spice Level", key: "spice_level", options: ["mild", "medium", "spicy"] },
-                    { label: "Cooking Time", key: "cooking_time", options: ["quick", "normal", "elaborate"] },
-                  ].map(({ label, key, options }) => (
-                    <div key={key}>
-                      <p style={{ fontSize: "0.7rem", fontWeight: 700, color: "#9ca3af",
-                        textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
-                        {label}
-                      </p>
-                      <select value={prefs[key]}
-                        onChange={(e) => setPrefs((p) => ({ ...p, [key]: e.target.value }))}
-                        style={{ width: "100%", padding: "8px 12px", borderRadius: 10,
-                          background: "#fff", border: "1.5px solid rgba(200,135,58,0.3)",
-                          color: "#2d2d2d", fontSize: "0.85rem", fontFamily: "inherit" }}>
-                        {options.map((o) => <option key={o} value={o}>{o}</option>)}
-                      </select>
-                    </div>
-                  ))}
-                </div>
-              </div>
+                {!loadingInstructions && !generationError && !steps.length && (
+                  <p className="rounded-3xl bg-white p-6 text-sm text-[#5B7064]">
+                    Choose your preferences and generate instructions to start cooking.
+                  </p>
+                )}
+                {/* Numbered Step Cards */}
+                {!loadingInstructions && !generationError && (
+                  <div className="space-y-4">
+                    {steps.map((item, idx) => {
+                      const done = completedSteps.includes(item.step);
+                      return (
+                        <Motion.div
+                          key={`${spiceLevel}-${cookingTime}-${item.step}`}
+                          initial={{ opacity: 0, y: 12 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: idx * 0.06, duration: 0.3 }}
+                          role="button" tabIndex={0} aria-pressed={done}
+                          onKeyDown={event => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              toggleItem(setCompletedSteps, item.step);
+                            }
+                          }}
+                          onClick={() => toggleItem(setCompletedSteps, item.step)}
+                          className={`group cursor-pointer rounded-3xl border p-5 sm:p-6 transition-all duration-200 shadow-[0_8px_24px_-16px_rgba(19,56,40,0.12)] ${
+                            done
+                              ? 'border-[#2E8B57]/40 bg-[#F2F9F5]'
+                              : 'border-[#E5DDD0] bg-white hover:border-[#133828]/30'
+                          }`}
+                        >
+                          <div className="flex items-start gap-4">
+                            <div
+                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold transition-colors ${
+                                done
+                                  ? 'bg-[#2E8B57] text-white'
+                                  : 'bg-[#133828] text-[#F9F6F0]'
+                              }`}
+                            >
+                              {done ? <Check className="h-4 w-4" /> : item.step}
+                            </div>
 
-              <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-                onClick={fetchInstructions}
-                disabled={loadingInstructions || (cooldownUntil && Date.now() < cooldownUntil)}
-                style={{ width: "100%", padding: "13px", borderRadius: 14, border: "none",
-                  background: "#C8873A", color: "#fff", fontSize: "0.95rem", fontWeight: 700,
-                  cursor: "pointer", fontFamily: "inherit",
-                  display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
-                <BookOpen size={16} /> Generate Step-by-Step Instructions
-              </motion.button>
-
-              <div style={{ marginTop: 18 }}>
-                {loadingInstructions ? (
-                  <RecipeGenerationLoader
-                    compact
-                    accent="#C8873A"
-                    title="Generating step-by-step instructions"
-                    description="We're building a clear cooking flow for this recipe and your selected preferences."
-                    steps={[
-                      { label: "Planning the flow", Icon: BookOpen },
-                      { label: "Adjusting for preferences", Icon: Sparkles },
-                      { label: "Writing each step", Icon: ChefHat },
-                    ]}
-                  />
-                ) : instructions?.error ? (
-                  <div style={{ padding: "12px 16px", borderRadius: 12,
-                    background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)",
-                    color: "#dc2626", fontSize: "0.85rem" }}>
-                    {instructions.error}
-                  </div>
-                ) : instructions ? (() => {
-                  const content = instructions.instructions || instructions.recipe_instructions ||
-                    instructions.steps || instructions.message || instructions;
-                  const lines = typeof content === "string"
-                    ? content.split(/\n+/).filter(Boolean)
-                    : Array.isArray(content) ? content : [JSON.stringify(content)];
-                  return (
-                    <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
-                        <BookOpen size={16} color="#C8873A" />
-                        <h2 style={{ fontWeight: 700, color: "#C8873A", fontSize: "0.95rem", margin: 0 }}>
-                          Step-by-Step Instructions
-                        </h2>
-                      </div>
-                      {lines.map((line, i) => (
-                        <motion.div key={i}
-                          initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }}
-                          transition={{ delay: i * 0.04 }}
-                          style={{ display: "flex", gap: 12, marginBottom: 14, alignItems: "flex-start" }}>
-                          <div style={{ width: 26, height: 26, borderRadius: "50%", flexShrink: 0,
-                            background: "rgba(200,135,58,0.15)", border: "1px solid rgba(200,135,58,0.35)",
-                            display: "flex", alignItems: "center", justifyContent: "center",
-                            fontSize: "0.72rem", fontWeight: 700, color: "#C8873A" }}>
-                            {i + 1}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3
+                                  className={`font-editorial text-lg font-semibold ${
+                                    done
+                                      ? 'line-through text-[#5B7064]'
+                                      : 'text-[#133828]'
+                                  }`}
+                                >
+                                  {item.title}
+                                </h3>
+                                {item.duration && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[#F4EFE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#5B7064]">
+                                  <Clock className="h-3 w-3 text-[#D97736]" />
+                                  {item.duration}
+                                </span>
+                                )}
+                              </div>
+                              <p
+                                className={`mt-2 text-sm leading-relaxed ${
+                                  done ? 'text-[#6C8075]' : 'text-[#3A4D42]'
+                                }`}
+                              >
+                                {item.text}
+                              </p>
+                            </div>
                           </div>
-                          <p style={{ color: "#374151", fontSize: "0.88rem", lineHeight: 1.7, paddingTop: 3, margin: 0 }}>
-                            {typeof line === "object" ? line.step || line.instruction || JSON.stringify(line) : line}
-                          </p>
-                        </motion.div>
+                        </Motion.div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Dedicated Sticky AI Cooking Assistant Panel */}
+              <aside className="lg:col-span-5 lg:sticky lg:top-24">
+                <div className="flex flex-col overflow-hidden rounded-[28px] border border-[#E5DDD0] bg-white shadow-[0_14px_40px_-20px_rgba(19,56,40,0.18)] h-[540px]">
+                  {/* Assistant Header */}
+                  <div className="flex items-center justify-between border-b border-[#EFE9DD] bg-[#133828] px-5 py-4 text-white">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#2E8B57] text-white shadow-inner">
+                        <Sparkles className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h3 className="font-editorial text-base font-semibold">
+                          AI Cooking Assistant
+                        </h3>
+                        <p className="flex items-center gap-1.5 text-[11px] text-[#C8DBD0]">
+                          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                          Online · Recipe-aware
+                        </p>
+                      </div>
+                    </div>
+                    <MessageCircle className="h-4 w-4 text-[#A8C3B4]" />
+                  </div>
+
+                  {/* Scrollable Messages */}
+                  <div ref={chatScrollRef} role="log" className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#FAF8F4]">
+                    {messages.map((msg, index) => (
+                      <Motion.div
+                        key={index}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className={`flex ${
+                          msg.role === 'user' ? 'justify-end' : 'justify-start'
+                        }`}
+                      >
+                        <div
+                          className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
+                            msg.role === 'user'
+                              ? 'bg-[#133828] text-[#F9F6F0] rounded-br-sm'
+                              : 'bg-white border border-[#E5DDD0] text-[#1C2A22] rounded-bl-sm'
+                          }`}
+                        >
+                          <span className="whitespace-pre-wrap break-words">{msg.text.split('**').map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : part)}</span>
+                        </div>
+                      </Motion.div>
+                    ))}
+
+                    {chatLoading && (
+                      <div className="flex justify-start">
+                        <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-[#E5DDD0] bg-white px-4 py-3 shadow-sm">
+                          <span className="h-2 w-2 rounded-full bg-[#2E8B57] animate-bounce" />
+                          <span
+                            className="h-2 w-2 rounded-full bg-[#2E8B57] animate-bounce"
+                            style={{ animationDelay: '0.15s' }}
+                          />
+                          <span
+                            className="h-2 w-2 rounded-full bg-[#2E8B57] animate-bounce"
+                            style={{ animationDelay: '0.3s' }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Suggested Question Chips */}
+                  <div className="border-t border-[#EFE9DD] bg-white px-4 pt-3 pb-2">
+                    <div className="flex gap-1.5 overflow-x-auto pb-1">
+                      {SUGGESTED_QUESTIONS.map((q) => (
+                        <button
+                          key={q}
+                          onClick={() => sendChat(q)}
+                          className="shrink-0 rounded-full border border-[#E5DDD0] bg-[#F9F6F0] px-3 py-1.5 text-[11px] font-medium text-[#133828] hover:border-[#2E8B57] hover:bg-[#F2F9F5] transition-colors"
+                        >
+                          {q}
+                        </button>
                       ))}
                     </div>
-                  );
-                })() : null}
-              </div>
-
-              <div style={{ marginTop: 22 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-                  <MessageCircle size={16} color="#C8873A" />
-                  <h3 style={{ fontWeight: 700, color: "#C8873A", fontSize: "0.95rem", margin: 0 }}>Chat Assistant</h3>
-                </div>
-                <p style={{ color: "#6b7280", fontSize: "0.82rem", marginTop: 0, marginBottom: 10 }}>
-                  Let me help you prepare this recipe.
-                </p>
-
-                <div style={{ background: "#f7f2ea", borderRadius: 16,
-                  boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-                   border: "1px solid rgba(200,135,58,0.2)", overflow: "hidden" }}>
-                  <div style={{ padding: "12px 16px", background: "rgba(200,135,58,0.06)",
-                    borderBottom: "1px solid rgba(200,135,58,0.15)",
-                    display: "flex", alignItems: "center", gap: 10 }}>
-                    <div style={{ width: 32, height: 32, borderRadius: "50%",
-                      background: "rgba(200,135,58,0.15)", border: "1px solid rgba(200,135,58,0.3)",
-                      display: "flex", alignItems: "center", justifyContent: "center" }}>
-                      <ChefHat size={16} color="#C8873A" />
-                    </div>
-                    <div>
-                      <p style={{ fontWeight: 700, color: "#C8873A", fontSize: "0.85rem", margin: 0 }}>Chat Assistant</p>
-                      <p style={{ fontSize: "0.68rem", color: "#9ca3af", margin: 0 }}>Ask anything about {name}</p>
-                    </div>
-                    <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 }}>
-                       <div style={{ width: 7, height: 7, borderRadius: "50%", background: "#4a9e6b" }} />
-                      <span style={{ fontSize: "0.68rem", color: "#4a9e6b", fontWeight: 600 }}>Online</span>
-                    </div>
                   </div>
 
-                  <div ref={chatScrollRef} style={{ minHeight: 120, maxHeight: 320, overflowY: "auto", padding: "16px 16px 8px",
-                    display: "flex", flexDirection: "column", gap: 10, background: "#fdfaf5" }}>
-                    {messages.map((msg, i) => (
-                      <motion.div key={i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
-                        style={{ display: "flex", justifyContent: msg.role === "user" ? "flex-end" : "flex-start" }}>
-                        {msg.role === "assistant" && (
-                          <div style={{ width: 24, height: 24, borderRadius: "50%", flexShrink: 0,
-                            background: "rgba(200,135,58,0.15)", display: "flex", alignItems: "center",
-                            justifyContent: "center", marginRight: 8, alignSelf: "flex-end" }}>
-                            <ChefHat size={12} color="#C8873A" />
-                          </div>
-                        )}
-                        <div style={{ maxWidth: "75%", padding: "9px 13px", borderRadius: 14,
-                          fontSize: "0.84rem", lineHeight: 1.6,
-                          background: msg.role === "user" ? "#C8873A" : "#fff",
-                          color: msg.role === "user" ? "#fff" : "#374151",
-                          border: msg.role === "user" ? "none" : "1px solid rgba(0,0,0,0.08)",
-                          borderBottomRightRadius: msg.role === "user" ? 4 : 14,
-                          borderBottomLeftRadius: msg.role === "assistant" ? 4 : 14,
-                          boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}>
-                          {msg.text}
-                        </div>
-                      </motion.div>
-                    ))}
-                    {chatLoading && (
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <div style={{ width: 24, height: 24, borderRadius: "50%",
-                          background: "rgba(200,135,58,0.15)", display: "flex",
-                          alignItems: "center", justifyContent: "center" }}>
-                          <ChefHat size={12} color="#C8873A" />
-                        </div>
-                        <div style={{ padding: "9px 13px", borderRadius: 14, background: "#fff",
-                          border: "1px solid rgba(0,0,0,0.08)" }}>
-                          <div style={{ display: "flex", gap: 4 }}>
-                            {[0,1,2].map((j) => (
-                              <div key={j} style={{ width: 6, height: 6, borderRadius: "50%",
-                                background: "#C8873A", opacity: 0.5,
-                                animation: `bounce 1.2s ease-in-out ${j * 0.2}s infinite` }} />
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ padding: "8px 14px", display: "flex", gap: 7, flexWrap: "wrap",
-                    background: "#fdfaf5", borderTop: "1px solid rgba(0,0,0,0.06)" }}>
-                    {["Can I substitute any ingredient?", "How to reduce spice?", "Can I meal prep this?"].map((q) => (
-                      <button key={q} onClick={() => setChatInput(q)}
-                        style={{ padding: "4px 10px", borderRadius: 20, fontSize: "0.7rem",
-                          background: "rgba(46,139,87,0.08)", color: "#2E8B57",
-                          border: "1px solid rgba(208, 156, 34, 0.25)", cursor: "pointer", fontFamily: "inherit" }}>
-                        {q}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div style={{ padding: "10px 12px", borderTop: "1px solid rgba(0,0,0,0.08)",
-                    display: "flex", gap: 8, background: "#fff" }}>
-                    <input type="text" value={chatInput}
+                  {/* Input Form */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      sendChat(chatInput);
+                    }}
+                    className="flex items-center gap-2 border-t border-[#EFE9DD] bg-white p-3.5"
+                  >
+                    <input
+                      type="text"
+                      value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && sendChat()}
-                      placeholder={`Ask about ${name}...`}
-                      style={{ flex: 1, padding: "9px 13px", borderRadius: 10,
-                        background: "#fdfaf5", border: "1.5px solid rgba(200,135,58,0.3)",
-                        color: "#2d2d2d", fontSize: "0.85rem", outline: "none", fontFamily: "inherit" }}
-                      onFocus={(e) => {
-                       e.target.style.border = "1.5px solid #C8873A";
-                       e.target.style.boxShadow = "0 0 0 3px rgba(200,135,58,0.1)";
-                      }}
-                      onBlur={(e) => {
-                        e.target.style.border = "1.5px solid rgba(46,139,87,0.3)";
-                        e.target.style.boxShadow = "none";
-                      }} />
-                    <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.94 }}
-                      onClick={sendChat} disabled={!chatInput.trim() || chatLoading}
-                      style={{ width: 40, height: 40, borderRadius: 10, border: "none",
-                        background: chatInput.trim() ? "#C8873A" : "rgba(200,135,58,0.15)",
-                        color: chatInput.trim() ? "#fff" : "#9ca3af",
-                        cursor: chatInput.trim() ? "pointer" : "not-allowed",
-                        display: "flex", alignItems: "center", justifyContent: "center" }}>
-                      <Send size={15} />
-                    </motion.button>
-                  </div>
+                      placeholder="Ask about swaps, spice, timing..."
+                      className="flex-1 rounded-full border border-[#E5DDD0] bg-[#F9F6F0] px-4 py-2.5 text-sm text-[#1C2A22] placeholder-[#7A8F82] focus:border-[#2E8B57] focus:outline-none focus:ring-2 focus:ring-[#2E8B57]/15"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!chatInput.trim() || chatLoading}
+                      aria-label="Send message"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#133828] text-white shadow-sm hover:bg-[#1B4D38] transition-colors disabled:opacity-45"
+                    >
+                      <Send className="h-4 w-4" />
+                    </button>
+                  </form>
                 </div>
-              </div>
+              </aside>
+            </section>
+          </div>
+        </main>
 
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* Footer */}
+        <footer className="border-t border-[#E5DDD0] bg-[#F4EFE6] px-5 py-5 text-center text-xs text-[#5B7064] sm:px-8 lg:px-10">
+          © 2026 Aahara.AI · Developed by Vara Prasad · Visakhapatnam
+        </footer>
       </div>
+    </div>
     </div>
   );
 }

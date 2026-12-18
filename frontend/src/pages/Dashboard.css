@@ -1,0 +1,58 @@
+@import "tailwindcss/theme.css" layer(theme);
+@source "./Dashboard.jsx";
+@source "../components/KitchenSidebar.jsx";
+@source "../components/PrivateLayout.jsx";
+@source "../components/RecipeCollection.jsx";
+@source "./Profile.jsx";
+@source "./Settings.jsx";
+
+.aahara-dashboard {
+  line-height: 1.5;
+  & :where(*, ::before, ::after) {
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  & :where(button, input) {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+  }
+  & button { cursor: pointer; }
+  & :where(img, svg) { display: block; }
+  @tailwind utilities source(none);
+}
+
+.account-pages {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  color: #133828;
+}
+.account-pages .font-editorial { font-family: 'Fraunces', Georgia, serif; }
+.account-pages .panel {
+  border: 1px solid #e5ddd0;
+  border-radius: 1.6rem;
+  background: white;
+  box-shadow: 0 12px 32px -22px rgb(19 56 40 / 18%);
+}
+.account-pages button:disabled { opacity: .55; cursor: not-allowed; }
+.account-pages :is(input, select, button):focus-visible {
+  outline: 3px solid #d97736;
+  outline-offset: 2px;
+}
+.account-pages .pill {
+  border: 1px solid #ded8cd;
+  border-radius: 999px;
+  background: white;
+  padding: .7rem 1.15rem;
+  font-size: .875rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+}
+.account-pages .pill:hover { background: #f3f0e8; }
+.account-pages .primary { background: #133828; color: white; border-color: #133828; }
+.account-pages .primary:hover { background: #1b4d38; }
+.account-pages .danger { color: #a63226; border-color: #eacac3; }
+.account-pages .danger:hover { background: #fff1ee; }

@@ -1,119 +1,39 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-const API = import.meta.env.VITE_API_BASE_URL || "https://aahara-ai-4.onrender.com";
+import { API_BASE as API } from "../config/api";
 const SETTINGS_KEY = "ahara_settings";
+import { Bell, Globe, ShieldAlert } from 'lucide-react';
 
-const CARD = {
-  background: "rgba(250,246,237,0.97)",
-  borderRadius: 24,
-  padding: 24,
-  backdropFilter: "blur(10px)",
-  border: "1px solid rgba(120,113,108,0.14)",
-  boxShadow: "0 22px 60px rgba(28,25,23,0.08)",
-};
-
-const inputStyle = {
-  width: "100%",
-  padding: "12px 14px",
-  borderRadius: 14,
-  border: "1px solid rgba(120,113,108,0.2)",
-  background: "#fff",
-  color: "#1c1917",
-  fontSize: "0.95rem",
-  outline: "none",
-  boxSizing: "border-box",
-};
-
-const toggleTrack = (enabled) => ({
-  width: 56,
-  height: 32,
-  borderRadius: 999,
-  border: "none",
-  cursor: "pointer",
-  background: enabled ? "#15803d" : "#d6d3d1",
-  padding: 4,
-  transition: "background 0.2s ease",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: enabled ? "flex-end" : "flex-start",
-});
-
-function ToggleRow({ title, description, value, onChange }) {
+function ToggleRow({ label, description, checked, onChange }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 18,
-        padding: "16px 0",
-        borderBottom: "1px solid rgba(120,113,108,0.12)",
-      }}
-    >
+    <div className="flex items-center justify-between gap-5 py-5">
       <div>
-        <div style={{ fontWeight: 700, color: "#1c1917" }}>{title}</div>
-        <div style={{ color: "#6b7280", fontSize: "0.9rem", marginTop: 4 }}>{description}</div>
+        <p className="font-semibold">{label}</p>
+        <p className="text-sm text-[#5b7064] mt-1">{description}</p>
       </div>
-      <button type="button" aria-pressed={value} onClick={() => onChange(!value)} style={toggleTrack(value)}>
-        <span
-          style={{
-            width: 24,
-            height: 24,
-            borderRadius: "50%",
-            background: "#fff",
-            boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
-          }}
-        />
+      <button aria-label={label} role="switch" aria-checked={checked} onClick={() => onChange(!checked)}
+        className={'w-14 h-8 shrink-0 rounded-full p-1 transition-colors ' + (checked ? 'bg-[#133828]' : 'bg-stone-300')}>
+        <span className={'block size-6 rounded-full bg-white shadow transition-transform ' + (checked ? 'translate-x-6' : '')} />
       </button>
     </div>
   );
 }
 
-function SectionTitle({ eyebrow, title, description }) {
-  return (
-    <div style={{ marginBottom: 16 }}>
-      <p
-        style={{
-          margin: 0,
-          color: "#15803d",
-          fontSize: "0.78rem",
-          fontWeight: 800,
-          letterSpacing: "0.1em",
-          textTransform: "uppercase",
-        }}
-      >
-        {eyebrow}
-      </p>
-      <h2 style={{ margin: "8px 0 6px", color: "#1c1917", fontSize: "1.4rem" }}>{title}</h2>
-      <p style={{ margin: 0, color: "#6b7280" }}>{description}</p>
-    </div>
-  );
+function readSettings() {
+  const defaults = { emailNotifications: true, pushNotifications: false, language: 'English', region: 'India', activityVisible: true };
+  try {
+    return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) };
+  } catch {
+    return defaults;
+  }
 }
 
 export default function Settings() {
   const navigate = useNavigate();
-  const [settings, setSettings] = useState({
-    emailNotifications: true,
-    pushNotifications: false,
-    language: "English",
-    region: "India",
-    activityVisible: true,
-  });
+  const [settings, setSettings] = useState(readSettings);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(SETTINGS_KEY);
-      if (stored) {
-        setSettings((current) => ({ ...current, ...JSON.parse(stored) }));
-      }
-    } catch {
-      // Ignore malformed local storage and continue with defaults.
-    }
-  }, []);
-
   const persistSettings = (nextSettings) => {
     setSettings(nextSettings);
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(nextSettings));
@@ -156,85 +76,40 @@ export default function Settings() {
     }
   };
 
+
   return (
-    <div style={{ maxWidth: 960, margin: "0 auto", padding: "40px 24px 80px", display: "grid", gap: 22 }}>
-      <div style={CARD}>
-        <div style={{ marginBottom: 18 }}>
-          <button
-            type="button"
-            onClick={() => navigate("/dashboard")}
-            style={{
-              border: "1px solid rgba(120,113,108,0.2)",
-              borderRadius: 14,
-              padding: "10px 16px",
-              background: "#fff",
-              color: "#292524",
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
-          >
-            Back
-          </button>
-        </div>
-
-        {error ? (
-          <div style={{ marginBottom: 6, padding: "10px 12px", borderRadius: 12, background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", fontSize: "0.92rem" }}>
-            {error}
+    <>
+      <h1 className="font-editorial text-4xl sm:text-5xl font-semibold tracking-tight">Settings</h1>
+      <p className="mt-2 mb-8 text-[#5b7064]">Your preferences are saved automatically in this browser.</p>
+      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+        <section className="panel p-6 sm:p-8">
+          <h2 className="font-editorial flex items-center gap-3 text-2xl font-semibold mb-2"><Bell color="#d97736" /> Notifications</h2>
+          <ToggleRow label="Email notifications" description="Recipe alerts and account updates by email."
+            checked={settings.emailNotifications} onChange={value => updateField('emailNotifications', value)} />
+          <div className="border-t border-[#e5ddd0]" />
+          <ToggleRow label="Push notifications" description="Updates and reminders in the app."
+            checked={settings.pushNotifications} onChange={value => updateField('pushNotifications', value)} />
+        </section>
+        <section className="panel p-6 sm:p-8">
+          <h2 className="font-editorial flex items-center gap-3 text-2xl font-semibold mb-7"><Globe color="#d97736" /> Region</h2>
+          <label className="grid gap-3 font-semibold">Country or region
+            <select className="p-3 rounded-xl border border-[#ded8cd] bg-[#f9f6f0] text-base" value={settings.region}
+              onChange={event => updateField('region', event.target.value)}>
+              <option>India</option><option>US</option><option>UK</option><option>Australia</option>
+            </select>
+          </label>
+        </section>
+        <section className="panel p-6 sm:p-8 lg:col-span-2">
+          <div className="flex flex-wrap gap-5 items-center justify-between">
+            <div>
+              <h2 className="font-editorial text-2xl flex items-center gap-3 font-semibold"><ShieldAlert color="#a63226" /> Delete account</h2>
+              <p className="mt-2 text-sm text-[#5b7064]">This permanently deletes your account and profile data.</p>
+            </div>
+            <button className="pill danger" onClick={handleDeleteAccount} disabled={deleting}>{deleting ? 'Deleting...' : 'Delete account'}</button>
           </div>
-        ) : null}
-
-        <ToggleRow
-          title="Email Notifications"
-          description="Receive recipe alerts and important updates by email."
-          value={settings.emailNotifications}
-          onChange={(value) => updateField("emailNotifications", value)}
-        />
-        <ToggleRow
-          title="Push Notifications"
-          description="Get quick updates and reminders directly in the app."
-          value={settings.pushNotifications}
-          onChange={(value) => updateField("pushNotifications", value)}
-        />
-
-        <div style={{ marginTop: 28, paddingTop: 8 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 18 }}>
-            <label style={{ display: "grid", gap: 8, maxWidth: 320 }}>
-              <span style={{ color: "#44403c", fontSize: "0.92rem", fontWeight: 700 }}>Region</span>
-              <select value={settings.region} onChange={(event) => updateField("region", event.target.value)} style={inputStyle}>
-                <option>India</option>
-                <option>US</option>
-                <option>UK</option>
-                <option>Australia</option>
-              </select>
-            </label>
-          </div>
-        </div>
-
-        <div style={{ marginTop: 28, paddingTop: 8 }}>
-          <SectionTitle
-            eyebrow="Delete Account"
-            title="Permanently remove your account"
-            description="This action deletes your profile data and cannot be undone."
-          />
-          <button
-            type="button"
-            onClick={handleDeleteAccount}
-            disabled={deleting}
-            style={{
-              border: "none",
-              borderRadius: 14,
-              padding: "12px 18px",
-              background: "#dc2626",
-              color: "#fff",
-              fontWeight: 700,
-              cursor: deleting ? "not-allowed" : "pointer",
-              opacity: deleting ? 0.7 : 1,
-            }}
-          >
-            {deleting ? "Deleting..." : "Delete Account"}
-          </button>
-        </div>
+          {error && <p role="alert" className="mt-4 text-red-800">{error}</p>}
+        </section>
       </div>
-    </div>
+    </>
   );
 }

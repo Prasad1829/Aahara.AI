@@ -1,0 +1,20 @@
+@import "tailwindcss/theme.css" layer(theme);
+@source "./UploadImagePage.jsx";
+
+.aahara-scanner {
+  line-height: 1.5;
+  & :where(*, ::before, ::after) {
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  & :where(button, input) {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+  }
+  & button { cursor: pointer; }
+  & button:disabled { opacity: .6; cursor: wait; }
+  & :where(img, svg) { display: block; }
+  @tailwind utilities source(none);
+}

@@ -53,12 +53,12 @@ function AppShell() {
         <Route path="/" element={<Navigate to="/landing" replace />} />
         <Route path="/landing" element={<Landing />} />
         <Route path="/auth" element={<AuthPage />} />
+        <Route path="/dashboard" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
+        <Route path="/recipe/:recipeName" element={<PrivateRoute><RecipeDetailPage /></PrivateRoute>} />
+        <Route path="/upload-image" element={<PrivateRoute><UploadImagePage /></PrivateRoute>} />
+        <Route path="/manual-entry" element={<PrivateRoute><ManualEntryPage /></PrivateRoute>} />
+        <Route path="/select-vegetables" element={<PrivateRoute><SelectVegetablesPage /></PrivateRoute>} />
         <Route element={<PrivateRoute><PrivateLayout /></PrivateRoute>}>
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/upload-image" element={<UploadImagePage />} />
-          <Route path="/select-vegetables" element={<SelectVegetablesPage />} />
-          <Route path="/manual-entry" element={<ManualEntryPage />} />
-          <Route path="/recipe/:recipeName" element={<RecipeDetailPage />} />
           <Route path="/wishlist" element={<Wishlist />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/history" element={<HistoryPage />} />

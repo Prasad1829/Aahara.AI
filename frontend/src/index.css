@@ -349,3 +349,23 @@ select {
     display: none;
   }
 }
+
+/* Scale pixel and rem dimensions together while keeping full-height layouts. */
+@supports (zoom: 0.9) {
+  #root {
+    --ui-scale: 0.9;
+    --page-height: calc(100vh / var(--ui-scale));
+    zoom: var(--ui-scale);
+  }
+
+  #root :is(.app-layout, .app-foreground, .page-shell, .min-h-screen),
+  #root > .page-container {
+    min-height: var(--page-height);
+  }
+
+  @media (min-width: 64rem) {
+    #root :is(.aahara-dashboard, .aahara-recipe) aside.lg\:h-screen {
+      height: var(--page-height);
+    }
+  }
+}

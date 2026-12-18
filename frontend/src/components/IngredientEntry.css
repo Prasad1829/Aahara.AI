@@ -1,0 +1,21 @@
+@import "tailwindcss/theme.css" layer(theme);
+@source "./IngredientEntry.jsx";
+@source "../pages/ManualEntryPage.jsx";
+@source "../pages/SelectVegetablesPage.jsx";
+
+.aahara-entry {
+  line-height: 1.5;
+  & :where(*, ::before, ::after) {
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  & :where(button, input) {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+  }
+  & button { cursor: pointer; }
+  & :where(img, svg) { display: block; }
+  @tailwind utilities source(none);
+}

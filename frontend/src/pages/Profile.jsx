@@ -1,15 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useOutletContext } from 'react-router-dom';
+import { Camera, LockKeyhole } from 'lucide-react';
 
-const API = import.meta.env.VITE_API_BASE_URL || "https://aahara-ai-4.onrender.com";
-
-const cardStyle = {
-  background: "rgba(250, 246, 237, 0.96)",
-  borderRadius: 28,
-  border: "1px solid rgba(120, 113, 108, 0.14)",
-  boxShadow: "0 28px 70px rgba(41, 37, 36, 0.12)",
-  backdropFilter: "blur(16px)",
-};
+import { API_BASE as API } from "../config/api";
 
 function getInitials(fullName, email) {
   const source = (fullName || email || "").trim();
@@ -73,12 +66,6 @@ function PasswordModal({ open, onClose, onSubmit, loading, errorMessage, success
     confirm_password: "",
   });
 
-  useEffect(() => {
-    if (open) {
-      setForm({ current_password: "", new_password: "", confirm_password: "" });
-    }
-  }, [open]);
-
   if (!open) {
     return null;
   }
@@ -102,7 +89,7 @@ function PasswordModal({ open, onClose, onSubmit, loading, errorMessage, success
         display: "grid",
         placeItems: "center",
         padding: 20,
-        zIndex: 1000,
+        zIndex: 1000, overflowY: "auto",
       }}
     >
       <div
@@ -175,7 +162,7 @@ function PasswordModal({ open, onClose, onSubmit, loading, errorMessage, success
 }
 
 export default function Profile() {
-  const navigate = useNavigate();
+  const updateUser = useOutletContext();
   const fileInputRef = useRef(null);
   const storedUser = useMemo(() => {
     try {
@@ -235,6 +222,7 @@ export default function Profile() {
         }
 
         setProfile(data);
+        updateUser(data);
         setDraft({
           full_name: data.full_name || "",
           phone_number: data.phone_number || "",
@@ -248,7 +236,7 @@ export default function Profile() {
     };
 
     loadProfile();
-  }, []);
+  }, [updateUser]);
 
   const initials = getInitials(profile.full_name, profile.email);
   const avatarSrc = absoluteAvatarUrl(profile.avatar_url);
@@ -258,6 +246,7 @@ export default function Profile() {
 
   const syncUser = (nextProfile) => {
     setProfile(nextProfile);
+    updateUser(nextProfile);
     setDraft({
       full_name: nextProfile.full_name || "",
       phone_number: nextProfile.phone_number || "",
@@ -416,102 +405,25 @@ export default function Profile() {
     }
   };
 
+
   return (
     <>
-      <div
-        style={{
-          maxWidth: 1040,
-          margin: "0 auto",
-          padding: "42px 24px 88px",
-          display: "grid",
-          gap: 24,
-        }}
-      >
-        <section
-          style={{
-            ...cardStyle,
-            padding: "30px clamp(20px, 4vw, 36px)",
-            display: "grid",
-            gap: 28,
-          }}
-        >
-          <div>
-            <button
-              type="button"
-              onClick={() => navigate("/dashboard")}
-              style={{
-                ...secondaryButtonStyle,
-                padding: "10px 16px",
-              }}
-            >
-              Back
-            </button>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 24,
-              alignItems: "center",
-            }}
-          >
-            <div style={{ position: "relative" }}>
-              <p
-                style={{
-                  margin: "0 0 10px",
-                  textAlign: "center",
-                  color: "#15803d",
-                  fontSize: "0.86rem",
-                  fontWeight: 800,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                }}
-              >
-                Profile
-              </p>
-              <button
-                type="button"
-                onClick={handleAvatarClick}
-                disabled={uploadingAvatar}
-                style={{
-                  width: 120,
-                  height: 120,
-                  borderRadius: "50%",
-                  border: "4px solid rgba(21, 128, 61, 0.18)",
-                  background: avatarSrc
-                    ? `center / cover no-repeat url(${avatarSrc})`
-                    : "linear-gradient(135deg, #15803d, #f59e0b)",
-                  color: "#fff",
-                  fontSize: "2rem",
-                  fontWeight: 800,
-                  display: "grid",
-                  placeItems: "center",
-                  cursor: uploadingAvatar ? "progress" : "pointer",
-                  boxShadow: "0 18px 45px rgba(21, 128, 61, 0.2)",
-                }}
-              >
-                {avatarSrc ? "" : initials}
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handleAvatarChange}
-                style={{ display: "none" }}
-              />
-            </div>
-
-            <div style={{ flex: "1 1 280px" }}>
-              <h2 style={{ margin: 0, color: "#1c1917", fontSize: "1.4rem" }}>
-                {profile.full_name || "Your profile"}
-              </h2>
-              <p style={{ margin: "8px 0 6px", color: "#57534e" }}>
-                Click the avatar circle to upload a new profile photo.
-              </p>
-            </div>
-          </div>
-
+      <h1 className="font-editorial text-4xl sm:text-5xl tracking-tight font-semibold mb-8">My profile</h1>
+      <div className="grid gap-6 lg:grid-cols-[minmax(220px,1fr)_2fr] items-start">
+        <section className="panel p-7 text-center">
+          <button type="button" aria-label="Upload profile photo" onClick={handleAvatarClick} disabled={uploadingAvatar}
+            className="relative inline-grid place-items-center size-28 rounded-full bg-[#133828] text-white text-3xl font-semibold">
+            {avatarSrc ? <img alt="" src={avatarSrc} className="size-full object-cover rounded-full" /> : initials}
+            <span className="absolute bottom-0 right-0 bg-[#d97736] border-2 border-white rounded-full p-2"><Camera size={16} /></span>
+          </button>
+          <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarChange} hidden />
+          <h2 className="font-editorial text-2xl mt-5 font-semibold break-words">{profile.full_name || profile.email?.split('@')[0] || 'Chef'}</h2>
+          <p className="text-sm text-[#5b7064] mt-2 mb-6 break-all">{profile.email}</p>
+          <button className="pill" disabled={uploadingAvatar} onClick={handleAvatarClick}>{uploadingAvatar ? 'Uploading...' : 'Change photo'}</button>
+        </section>
+        <div className="grid gap-6 min-w-0">
+          <section className="panel p-6 sm:p-8">
+            <h2 className="font-editorial text-2xl font-semibold mb-5">Personal details</h2>
           {pageLoading ? <Message>Loading profile...</Message> : null}
           {detailsError ? <Message tone="error">{detailsError}</Message> : null}
           {detailsSuccess ? <Message tone="success">{detailsSuccess}</Message> : null}
@@ -520,7 +432,7 @@ export default function Profile() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))",
                 gap: 18,
               }}
             >
@@ -559,8 +471,14 @@ export default function Profile() {
             </div>
           </form>
         </section>
-      </div>
 
+          <section className="panel flex flex-wrap items-center gap-4 justify-between p-6 sm:p-8">
+            <h2 className="font-editorial text-2xl font-semibold">Account security</h2>
+            <button className="pill" onClick={() => setPasswordModalOpen(true)}><LockKeyhole size={16} /> Change password</button>
+          </section>
+        </div>
+      </div>
+      {passwordModalOpen && (
       <PasswordModal
         open={passwordModalOpen}
         onClose={() => {
@@ -573,6 +491,7 @@ export default function Profile() {
         errorMessage={passwordError}
         successMessage={passwordSuccess}
       />
+      )}
     </>
   );
 }
@@ -591,9 +510,9 @@ const inputStyle = {
 
 const primaryButtonStyle = {
   border: "none",
-  borderRadius: 14,
+  borderRadius: 999,
   padding: "12px 18px",
-  background: "linear-gradient(135deg, #15803d, #166534)",
+  background: "#133828",
   color: "#fff",
   fontWeight: 700,
   cursor: "pointer",
@@ -602,7 +521,7 @@ const primaryButtonStyle = {
 
 const secondaryButtonStyle = {
   border: "1px solid rgba(120, 113, 108, 0.22)",
-  borderRadius: 14,
+  borderRadius: 999,
   padding: "12px 18px",
   background: "#fff",
   color: "#292524",
